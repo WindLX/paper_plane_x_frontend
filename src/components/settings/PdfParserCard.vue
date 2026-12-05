@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import AppSelect from '@/components/AppSelect.vue'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 import type { SettingsController } from '@/composables/useSettingsController'
-import type { PdfParserType } from '@/types/api'
+import type { MinerUOcrMode, PdfParserType } from '@/types/api'
 
 const { t } = useI18n()
 const props = defineProps<{
@@ -49,16 +49,12 @@ function saveLocalConfig() {
 }
 
 function saveCloudConfig() {
-  const { base_url, model_version, enable_formula, enable_table, is_ocr, language } =
-    cloudConfig.value
+  const { base_url, ocr_mode } = cloudConfig.value
   props.ctrl.updatePdfParserCloudConfig({
+    // 云端密钥只写不读；留空时不发送该字段，保留后端已保存的密钥。
     api_key: cloudApiKey.value || undefined,
     base_url,
-    model_version,
-    enable_formula,
-    enable_table,
-    is_ocr,
-    language,
+    ocr_mode,
   })
 }
 
@@ -70,18 +66,12 @@ function onSave() {
   }
 }
 
-const modelVersionOptions = [
-  { label: 'pipeline', value: 'pipeline' },
-  { label: 'vlm', value: 'vlm' },
-  { label: 'MinerU-HTML', value: 'MinerU-HTML' },
-]
-
-const currentModelVersion = computed({
-  get: () => cloudConfig.value.model_version,
-  set: (value: string) => {
-    cloudConfig.value.model_version = value
-  },
-})
+// 选项标签本地化，提交给后端的值保持 MinerU Tasks 的协议枚举。
+const ocrOptions = computed<{ label: string; value: MinerUOcrMode }[]>(() => [
+  { label: t('settings.appSettings.pdfParser.ocrAuto'), value: 'auto' },
+  { label: t('settings.appSettings.pdfParser.ocrText'), value: 'txt' },
+  { label: t('settings.appSettings.pdfParser.ocrAlways'), value: 'ocr' },
+])
 </script>
 
 <template>
@@ -125,31 +115,15 @@ const currentModelVersion = computed({
         <label class="workspace-label">{{ t('settings.providers.baseUrl') }}</label>
         <input v-model="cloudConfig.base_url" class="workspace-input" />
       </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="workspace-label">{{
-            t('settings.appSettings.pdfParser.modelVersion')
-          }}</label>
-          <AppSelect v-model="currentModelVersion" :options="modelVersionOptions" />
-        </div>
-        <div>
-          <label class="workspace-label">{{ t('settings.appSettings.pdfParser.language') }}</label>
-          <input v-model="cloudConfig.language" class="workspace-input" />
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="cloudConfig.enable_formula" type="checkbox" />
-          <span>{{ t('settings.appSettings.pdfParser.enableFormula') }}</span>
+      <div>
+        <label id="mineru-cloud-ocr-label" class="workspace-label">
+          {{ t('settings.appSettings.pdfParser.ocrMode') }}
         </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="cloudConfig.enable_table" type="checkbox" />
-          <span>{{ t('settings.appSettings.pdfParser.enableTable') }}</span>
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="cloudConfig.is_ocr" type="checkbox" />
-          <span>{{ t('settings.appSettings.pdfParser.isOcr') }}</span>
-        </label>
+        <AppSelect
+          v-model="cloudConfig.ocr_mode"
+          :options="ocrOptions"
+          aria-labelledby="mineru-cloud-ocr-label"
+        />
       </div>
     </template>
   </SettingsCard>

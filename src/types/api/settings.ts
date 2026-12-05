@@ -75,24 +75,18 @@ export interface LocalPdfParserConfigUpdateRequest {
   output_dir?: string | null
 }
 
+export type MinerUOcrMode = 'auto' | 'txt' | 'ocr'
+
 export interface CloudPdfParserConfigResponse {
   base_url: string
   has_api_key: boolean
-  model_version: string
-  enable_formula: boolean
-  enable_table: boolean
-  is_ocr: boolean
-  language: string
+  ocr_mode: MinerUOcrMode
 }
 
 export interface CloudPdfParserConfigUpdateRequest {
   api_key?: string | null
   base_url?: string | null
-  model_version?: string | null
-  enable_formula?: boolean | null
-  enable_table?: boolean | null
-  is_ocr?: boolean | null
-  language?: string | null
+  ocr_mode?: MinerUOcrMode | null
 }
 
 export interface PdfParserConfigResponse {

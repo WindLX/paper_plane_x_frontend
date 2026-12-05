@@ -3,6 +3,73 @@ import { expect, test } from '@playwright/test'
 test.use({ reducedMotion: 'reduce' })
 
 for (const theme of ['light', 'dark']) {
+  test(`Cloud MinerU saves OCR mode without resending the stored token (${theme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(
+      theme === 'light'
+        ? { width: 1440, height: 900 }
+        : {
+            width: 390,
+            height: 844,
+          },
+    )
+    await page.addInitScript((theme) => {
+      localStorage.setItem('ppx-console-locale', 'en-US')
+      localStorage.setItem('ppx-console-theme', theme)
+    }, theme)
+    const pdfParser = {
+      type: 'cloud_mineru',
+      local: { base_url: 'https://local.invalid', output_dir: './data/papers' },
+      cloud: { has_api_key: true, base_url: 'https://mineru.net/api', ocr_mode: 'auto' },
+    }
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname
+      let json: unknown = { items: [], total: 0 }
+      if (path === '/api/v1/settings') {
+        json = {
+          providers: [],
+          pdf_parser: pdfParser,
+          data_process: {
+            worker_count: 5,
+            max_retries: 3,
+            shutdown_timeout: 5,
+            task_max_seconds: 600,
+          },
+          librarian: { top_tags_limit: 8 },
+          pandoc: { pandoc_path: null, html_template: null, pdf_engine: null },
+        }
+      } else if (path === '/api/v1/settings/pdf-parser/cloud') {
+        pdfParser.cloud.ocr_mode = 'ocr'
+        json = pdfParser
+      }
+      await route.fulfill({ json })
+    })
+    await page.routeWebSocket('**/api/v1/**', (socket) => socket.close())
+    await page.goto('/settings')
+
+    const card = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'PDF Parser', exact: true }) })
+    const ocr = card.getByRole('button', { name: 'OCR Mode' })
+    await expect(ocr).toHaveText('Automatic')
+    await ocr.click()
+    await card.getByRole('button', { name: 'Always use OCR' }).click()
+    const write = page.waitForRequest(
+      (request) =>
+        request.method() === 'PUT' &&
+        new URL(request.url()).pathname === '/api/v1/settings/pdf-parser/cloud',
+    )
+    await card.getByRole('button', { name: 'Save', exact: true }).click()
+    expect((await write).postDataJSON()).toEqual({
+      base_url: 'https://mineru.net/api',
+      ocr_mode: 'ocr',
+    })
+    await expect(ocr).toHaveText('Always use OCR')
+    await expect(card.getByPlaceholder('Already set (leave blank to keep)')).toBeVisible()
+    await card.screenshot({ path: test.info().outputPath('mineru-settings.png') })
+  })
+
   test(`total budget form saves without legacy/tokenizer settings (${theme})`, async ({ page }) => {
     await page.addInitScript((theme) => {
       localStorage.setItem('ppx-console-locale', 'en-US')
@@ -53,11 +120,7 @@ for (const theme of ['light', 'dark']) {
             cloud: {
               has_api_key: false,
               base_url: 'https://synthetic.invalid',
-              model_version: 'pipeline',
-              enable_formula: true,
-              enable_table: true,
-              is_ocr: false,
-              language: 'ch',
+              ocr_mode: 'auto',
             },
           },
           data_process: {
