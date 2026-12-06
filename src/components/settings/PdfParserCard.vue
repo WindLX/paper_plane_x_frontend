@@ -48,21 +48,24 @@ function saveLocalConfig() {
   props.ctrl.updatePdfParserLocalConfig({ base_url, output_dir })
 }
 
-function saveCloudConfig() {
+async function saveCloudConfig() {
   const { base_url, ocr_mode } = cloudConfig.value
-  props.ctrl.updatePdfParserCloudConfig({
+  await props.ctrl.updatePdfParserCloudConfig({
     // 云端密钥只写不读；留空时不发送该字段，保留后端已保存的密钥。
     api_key: cloudApiKey.value || undefined,
     base_url,
     ocr_mode,
   })
+  if (!props.ctrl.error) {
+    cloudApiKey.value = ''
+  }
 }
 
 function onSave() {
   if (parserType.value === 'local_mineru') {
     saveLocalConfig()
   } else {
-    saveCloudConfig()
+    void saveCloudConfig()
   }
 }
 
@@ -108,7 +111,9 @@ const ocrOptions = computed<{ label: string; value: MinerUOcrMode }[]>(() => [
           v-model="cloudApiKey"
           type="password"
           class="workspace-input"
-          :placeholder="t('settings.appSettings.pdfParser.apiKeySaved')"
+          :placeholder="
+            cloudConfig.has_api_key ? t('settings.appSettings.pdfParser.apiKeySaved') : undefined
+          "
         />
       </div>
       <div>

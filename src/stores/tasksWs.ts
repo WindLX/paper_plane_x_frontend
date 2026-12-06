@@ -1,10 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import { tasksApi } from '@/api/tasks'
+import { tasksApi, type DataProcessSocketStatus } from '@/api/tasks'
 import { useNotify } from '@/composables/useNotify'
-import type { DataProcessTaskResponse } from '@/types/api'
-import type { DataProcessSocketStatus } from '@/api/tasks'
+import type { BackupJob, DataProcessTaskResponse, ProjectExportJob } from '@/types/api'
 
 export const useTasksWsStore = defineStore('tasksWs', () => {
   const notify = useNotify()
@@ -12,6 +11,8 @@ export const useTasksWsStore = defineStore('tasksWs', () => {
   const wsClient = ref<ReturnType<typeof tasksApi.createWebSocketClient> | null>(null)
   const status = ref<DataProcessSocketStatus>('idle')
   const lastUpdatedTask = ref<DataProcessTaskResponse | null>(null)
+  const lastUpdatedBackup = ref<BackupJob | null>(null)
+  const lastUpdatedExport = ref<ProjectExportJob | null>(null)
   const error = ref<string | null>(null)
 
   function connect(): void {
@@ -26,6 +27,14 @@ export const useTasksWsStore = defineStore('tasksWs', () => {
     client.onTaskUpdate((task) => {
       lastUpdatedTask.value = task
       notify.push(`Task ${task.task_id.slice(0, 12)}… ${task.status}`, 'info', 2000)
+    })
+
+    client.onBackupUpdate((backup) => {
+      lastUpdatedBackup.value = backup
+    })
+
+    client.onExportUpdate((exportJob) => {
+      lastUpdatedExport.value = exportJob
     })
 
     client.onError((nextError) => {
@@ -46,6 +55,8 @@ export const useTasksWsStore = defineStore('tasksWs', () => {
   return {
     status,
     lastUpdatedTask,
+    lastUpdatedBackup,
+    lastUpdatedExport,
     error,
     connect,
     disconnect,

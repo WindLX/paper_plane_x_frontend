@@ -47,6 +47,7 @@ const { t } = useI18n()
         <AppButton
           v-if="actionLabel"
           size="sm"
+          tone="sky"
           variant="solid"
           :loading="loading"
           @click="$emit('action')"

@@ -929,7 +929,8 @@ textarea {
   border-radius: 999px;
   background: var(--ppx-accent);
 }
-.workspace-progress:indeterminate {
+.workspace-progress:indeterminate,
+.workspace-progress:indeterminate::-webkit-progress-bar {
   background: repeating-linear-gradient(
     90deg,
     var(--ppx-accent-soft) 0 25%,
@@ -944,7 +945,8 @@ textarea {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-progress:indeterminate {
+  .workspace-progress:indeterminate,
+  .workspace-progress:indeterminate::-webkit-progress-bar {
     animation: none;
   }
 }

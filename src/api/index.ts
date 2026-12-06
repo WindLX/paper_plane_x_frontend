@@ -4,6 +4,7 @@ import { settingsApi } from './settings'
 import { tasksApi } from './tasks'
 import { tracesApi } from './traces'
 import { librarianApi } from './librarian'
+import { backupApi } from './backup'
 
 export const api = {
   ...papersApi,
@@ -12,4 +13,5 @@ export const api = {
   ...tasksApi,
   ...tracesApi,
   ...librarianApi,
+  ...backupApi,
 }

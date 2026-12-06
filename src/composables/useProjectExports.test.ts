@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref } from 'vue'
+import { effectScope, nextTick, reactive, ref } from 'vue'
 import { ApiError, type BlobTransferOptions } from '@/api/core'
 import { useProjectExports } from './useProjectExports'
 import type { ProjectExportJob } from '@/types/api'
@@ -10,7 +10,14 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   download: vi.fn(),
   notify: vi.fn(),
+  wsConnect: vi.fn(),
 }))
+
+const wsStore = reactive({
+  connect: mocks.wsConnect,
+  lastUpdatedExport: null as ProjectExportJob | null,
+})
+
 vi.mock('@/api', () => ({
   api: {
     listProjectExports: mocks.list,
@@ -19,6 +26,7 @@ vi.mock('@/api', () => ({
     downloadProjectExport: mocks.download,
   },
 }))
+vi.mock('@/stores/tasksWs', () => ({ useTasksWsStore: () => wsStore }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('./useNotify', () => ({ useNotify: () => ({ push: mocks.notify }) }))
 vi.mock('@/i18n', () => ({ translate: (key: string) => key }))
@@ -53,27 +61,35 @@ async function flush() {
   await Promise.resolve()
 }
 beforeEach(() => {
-  vi.useFakeTimers()
   vi.clearAllMocks()
+  wsStore.lastUpdatedExport = null
   mocks.list.mockResolvedValue({ items: [] })
   mocks.create.mockResolvedValue(job)
 })
 afterEach(() => {
   for (const scope of scopes.splice(0)) scope.stop()
-  vi.useRealTimers()
 })
 
 describe('background project exports', () => {
-  it('restores active jobs and stops polling when its view is disposed', async () => {
+  it('restores active jobs and receives live updates over WebSocket without polling', async () => {
     mocks.list.mockResolvedValue({ items: [job] })
-    const { ctrl, scope } = setup()
+    const { ctrl } = setup()
     await flush()
+    expect(mocks.wsConnect).toHaveBeenCalled()
     expect(ctrl.jobs[0]?.export_id).toBe(job.export_id)
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(mocks.list).toHaveBeenCalledTimes(2)
-    scope.stop()
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(mocks.list).toHaveBeenCalledTimes(2)
+
+    wsStore.lastUpdatedExport = {
+      ...job,
+      status: 'running',
+      phase: 'packing',
+      processed_files: 3,
+      total_files: 10,
+      current_file: 'notes/a.md',
+    }
+    await flush()
+    expect(ctrl.jobs[0]?.phase).toBe('packing')
+    expect(ctrl.jobs[0]?.processed_files).toBe(3)
+    expect(mocks.list).toHaveBeenCalledTimes(1)
   })
   it('does not replace another project with an old submission result', async () => {
     let resolve!: (value: ProjectExportJob) => void
@@ -106,16 +122,13 @@ describe('background project exports', () => {
     expect(ctrl.error).toBe('projectExports.alreadyActive')
     expect(ctrl.submitting).toBe(false)
   })
-  it('refreshes canceled state and stops scheduling polls', async () => {
+  it('updates canceled state immediately from response', async () => {
     mocks.list.mockResolvedValue({ items: [job] })
     const { ctrl } = setup()
     await flush()
     mocks.cancel.mockResolvedValue({ ...job, status: 'canceled' })
-    mocks.list.mockResolvedValue({ items: [{ ...job, status: 'canceled' }] })
     await ctrl.cancel(job.export_id)
     expect(ctrl.jobs[0]?.status).toBe('canceled')
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(mocks.list).toHaveBeenCalledTimes(2)
   })
   it('stops a transfer without canceling the completed server job', async () => {
     mocks.list.mockResolvedValue({ items: [{ ...job, status: 'completed', file_size: 20 }] })

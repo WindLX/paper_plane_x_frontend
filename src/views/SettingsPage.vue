@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import PageLayout from '@/components/layout/PageLayout.vue'
 import AppearanceCard from '@/components/settings/AppearanceCard.vue'
+import BackupCard from '@/components/settings/BackupCard.vue'
 import LanguageCard from '@/components/settings/LanguageCard.vue'
 import ProvidersSection from '@/components/settings/ProvidersSection.vue'
 import ProviderModal from '@/components/settings/ProviderModal.vue'
@@ -194,6 +195,10 @@ onMounted(() => {
           @close="showAgentModal = false"
           @save="onSaveAgent"
         />
+      </section>
+
+      <section class="animate-fade-in-up mt-5">
+        <BackupCard />
       </section>
     </PageLayout>
   </div>

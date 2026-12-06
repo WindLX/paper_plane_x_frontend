@@ -208,7 +208,7 @@ function onSave() {
         <AppButton size="sm" variant="outline" @click="emit('close')">
           {{ t('dialog.cancel') }}
         </AppButton>
-        <AppButton size="sm" variant="solid" @click="onSave">
+        <AppButton size="sm" tone="sky" variant="solid" @click="onSave">
           {{ t('settings.agents.save') }}
         </AppButton>
       </div>

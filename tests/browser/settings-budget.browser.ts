@@ -42,6 +42,10 @@ for (const theme of ['light', 'dark']) {
       } else if (path === '/api/v1/settings/pdf-parser/cloud') {
         pdfParser.cloud.ocr_mode = 'ocr'
         json = pdfParser
+      } else if (path === '/api/v1/settings/backup') {
+        json = { url: '', username: '', has_password: false }
+      } else if (path === '/api/v1/settings/backup/status') {
+        json = null
       }
       await route.fulfill({ json })
     })
@@ -111,6 +115,8 @@ for (const theme of ['light', 'dark']) {
       if (path === '/projects') body = { items: [], total: 0 }
       else if (path === '/settings/providers') body = { items: [provider] }
       else if (path === '/settings/agent_llm') body = { items: agents }
+      else if (path === '/settings/backup') body = { url: '', username: '', has_password: false }
+      else if (path === '/settings/backup/status') body = null
       else if (path === '/settings')
         body = {
           providers: [provider],

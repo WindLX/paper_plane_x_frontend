@@ -1,47 +1,61 @@
 import { onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+
 import { api } from '@/api'
 import { ApiError, type BlobTransferProgress } from '@/api/core'
-import { useNotify } from './useNotify'
+import { useTasksWsStore } from '@/stores/tasksWs'
 import type { ProjectExportJob, ProjectExportRequest } from '@/types/api'
+import { useNotify } from './useNotify'
 
 export function useProjectExports(projectId: Ref<string>) {
   const { t } = useI18n()
   const notify = useNotify()
+  const tasksWs = useTasksWsStore()
+
   const jobs = ref<ProjectExportJob[]>([])
   const submitting = ref(false)
   const error = ref<string | null>(null)
   const downloadingExportId = ref<string | null>(null)
   const downloadProgress = ref<BlobTransferProgress | null>(null)
   let transfer: AbortController | null = null
-  let pollTimer: ReturnType<typeof setTimeout> | null = null
   let generation = 0
   let loadSequence = 0
   let pendingDownload: string | null = null
 
-  function stopPolling(): void {
-    if (pollTimer !== null) clearTimeout(pollTimer)
-    pollTimer = null
+  function handlePendingDownload(job: ProjectExportJob | undefined): void {
+    if (!pendingDownload || !job || job.export_id !== pendingDownload) return
+    if (job.status === 'completed') {
+      pendingDownload = null
+      void download(job.export_id)
+    } else if (!['queued', 'running'].includes(job.status)) {
+      pendingDownload = null
+    }
+  }
+
+  function upsertJob(incoming: ProjectExportJob): void {
+    const index = jobs.value.findIndex((item) => item.export_id === incoming.export_id)
+    if (index === -1) {
+      jobs.value = [incoming, ...jobs.value]
+    } else {
+      const next = [...jobs.value]
+      next[index] = incoming
+      jobs.value = next
+    }
+    handlePendingDownload(incoming)
   }
 
   async function load(): Promise<void> {
-    stopPolling()
     const owner = generation
     const sequence = ++loadSequence
+    tasksWs.connect()
     try {
       const response = await api.listProjectExports(projectId.value)
       if (owner !== generation || sequence !== loadSequence) return
       jobs.value = response.items
       error.value = null
       if (pendingDownload) {
-        const job = response.items.find((item) => item.export_id === pendingDownload)
-        if (job?.status === 'completed') {
-          pendingDownload = null
-          void download(job.export_id)
-        } else if (job && !['queued', 'running'].includes(job.status)) pendingDownload = null
+        handlePendingDownload(response.items.find((item) => item.export_id === pendingDownload))
       }
-      if (response.items.some((job) => job.status === 'queued' || job.status === 'running'))
-        pollTimer = setTimeout(() => void load(), 1000)
     } catch (cause) {
       if (owner === generation && sequence === loadSequence)
         error.value = cause instanceof Error ? cause.message : t('projectExports.requestFailed')
@@ -53,12 +67,12 @@ export function useProjectExports(projectId: Ref<string>) {
     const owner = generation
     submitting.value = true
     error.value = null
+    tasksWs.connect()
     try {
       const job = await api.createProjectExport(projectId.value, payload)
       if (owner !== generation) return
-      jobs.value = [job, ...jobs.value.filter((item) => item.export_id !== job.export_id)]
       pendingDownload = job.export_id
-      await load()
+      upsertJob(job)
     } catch (cause) {
       if (owner !== generation) return
       if (cause instanceof ApiError && cause.status === 409) {
@@ -75,10 +89,10 @@ export function useProjectExports(projectId: Ref<string>) {
     const owner = generation
     error.value = null
     try {
-      await api.cancelProjectExport(projectId.value, exportId)
+      const updated = await api.cancelProjectExport(projectId.value, exportId)
       if (owner === generation) {
         if (pendingDownload === exportId) pendingDownload = null
-        await load()
+        upsertJob(updated)
       }
     } catch (cause) {
       if (owner === generation)
@@ -132,10 +146,18 @@ export function useProjectExports(projectId: Ref<string>) {
   }
 
   watch(
+    () => tasksWs.lastUpdatedExport,
+    (incoming) => {
+      if (incoming && incoming.project_id === projectId.value) {
+        upsertJob(incoming)
+      }
+    },
+  )
+
+  watch(
     projectId,
     () => {
       generation++
-      stopPolling()
       transfer?.abort()
       transfer = null
       jobs.value = []
@@ -148,9 +170,9 @@ export function useProjectExports(projectId: Ref<string>) {
     },
     { immediate: true },
   )
+
   onScopeDispose(() => {
     generation++
-    stopPolling()
     transfer?.abort()
   })
 

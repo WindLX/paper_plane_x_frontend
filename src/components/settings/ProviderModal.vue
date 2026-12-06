@@ -180,7 +180,7 @@ function onSave() {
         <AppButton size="sm" variant="outline" @click="emit('close')">
           {{ t('settings.providers.cancel') }}
         </AppButton>
-        <AppButton size="sm" variant="solid" @click="onSave">
+        <AppButton size="sm" tone="sky" variant="solid" @click="onSave">
           {{ t('settings.providers.save') }}
         </AppButton>
       </div>
